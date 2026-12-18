@@ -1,115 +1,117 @@
 
 import streamlit as st
-import pandas as pd
+import numpy as np
 import joblib
-from pathlib import Path
+import os
 
-# 1. PAGE CONFIGURATION
+from tensorflow.keras.models import load_model
+
+# 1. Page Configuration
 st.set_page_config(
-    page_title="Student GPA Prediction",
-    page_icon="🎓",
-    layout="wide"
+    page_title="Diabetes Prediction System",
+    page_icon="🩺",
+    layout="centered"
 )
 
-# 2. LOAD TRAINED MODEL
-MODEL_PATH = (
-    Path(__file__).parent
-    / "model"
-    / "student_gpa_model.pkl"
-)
+st.title("🩺 Diabetes Prediction System")
+st.write("Enter your health details to predict diabetes risk.")
 
-@st.cache_resource
-def load_model():
-    return joblib.load(MODEL_PATH)
+# 2. Model Paths
+MODEL_PATH = "model/diabetes_model.keras"
+SCALER_PATH = "model/scaler.pkl"
+
+# 3. Load Model and Scaler
+if not os.path.exists(MODEL_PATH):
+    st.error("ANN model not found! Run train_model.py first.")
+    st.stop()
+
+if not os.path.exists(SCALER_PATH):
+    st.error("Scaler not found! Run train_model.py first.")
+    st.stop()
 
 try:
-    model = load_model()
-
-except FileNotFoundError:
-    st.error("Model file not found. Please train the model first.")
-    st.stop()
-
+    model = load_model(MODEL_PATH)
+    scaler = joblib.load(SCALER_PATH)
 except Exception as e:
-    st.error(f"Model loading error: {e}")
+    st.error(f"Error loading model: {e}")
     st.stop()
 
-# 3. APPLICATION TITLE
-st.title("🎓 Student GPA Prediction System")
+# 4. Patient Details
+st.subheader("Enter Patient Details")
 
-st.write(
-    "Enter student details to predict the expected GPA."
-)
+col1, col2 = st.columns(2)
 
-st.info(
-    "This application uses a trained Machine Learning "
-    "regression model to predict student GPA."
-)
-
-# 4. STUDENT INPUT FORM
-st.header("Enter Student Details")
-
-with st.form("student_form"):
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        age = st.number_input(
-            "Student Age",
-            min_value=18,
-            max_value=25,
-            value=21
-        )
-
-        department = st.selectbox(
-            "Department",
-            [
-                "Mathematics",
-                "Chemistry",
-                "Physics",
-                "Computer Science",
-                "Biology"
-            ]
-        )
-
-    with col2:
-        graduation_year = st.selectbox(
-            "Graduation Year",
-            list(range(2024, 2031)),
-            index=3
-        )
-
-    submitted = st.form_submit_button(
-        "Predict GPA",
-        use_container_width=True
+with col1:
+    pregnancies = st.number_input(
+        "Pregnancies", min_value=0, max_value=20, value=0
     )
 
-# 5. GPA PREDICTION
-if submitted:
+    glucose = st.number_input(
+        "Glucose Level", min_value=0.0, max_value=300.0, value=120.0
+    )
 
-    student_data = pd.DataFrame({
-        "Age": [age],
-        "Department": [department],
-        "GraduationYear": [graduation_year]
-    })
+    blood_pressure = st.number_input(
+        "Blood Pressure", min_value=0.0, max_value=200.0, value=70.0
+    )
 
-    try:
-        prediction = model.predict(student_data)
+    skin_thickness = st.number_input(
+        "Skin Thickness", min_value=0.0, max_value=100.0, value=20.0
+    )
 
-        predicted_gpa = float(prediction[0])
+with col2:
+    insulin = st.number_input(
+        "Insulin", min_value=0.0, max_value=1000.0, value=80.0
+    )
 
-        st.success("GPA Prediction Completed!")
+    bmi = st.number_input(
+        "BMI", min_value=0.0, max_value=80.0, value=25.0
+    )
 
-        st.metric(
-            label="Predicted Student GPA",
-            value=f"{predicted_gpa:.2f} / 4.00"
-        )
+    diabetes_pedigree = st.number_input(
+        "Diabetes Pedigree Function",
+        min_value=0.0, max_value=3.0, value=0.5
+    )
 
-        st.write("Student Details:")
+    age = st.number_input(
+        "Age", min_value=1, max_value=120, value=30
+    )
 
-        st.dataframe(
-            student_data,
-            use_container_width=True
-        )
+# 5. Prediction
+if st.button("Predict Diabetes", type="primary"):
 
-    except Exception as e:
-        st.error(f"Prediction Error: {e}")
+    patient_data = np.array([[
+        pregnancies,
+        glucose,
+        blood_pressure,
+        skin_thickness,
+        insulin,
+        bmi,
+        diabetes_pedigree,
+        age
+    ]], dtype=float)
+
+    # Scale input data
+    patient_scaled = scaler.transform(patient_data)
+
+    # Predict using ANN
+    prediction = model.predict(patient_scaled, verbose=0)
+
+    probability = float(prediction[0][0])
+
+    st.subheader("Prediction Result")
+
+    st.metric(
+        "Predicted Probability",
+        f"{probability * 100:.2f}%"
+    )
+
+    if probability >= 0.5:
+        st.error("Prediction: Diabetes Positive")
+    else:
+        st.success("Prediction: Diabetes Negative")
+
+    st.caption(
+        "This is an educational machine-learning prediction, "
+        "not a medical diagnosis."
+    )
+
